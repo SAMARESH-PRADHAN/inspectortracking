@@ -141,7 +141,7 @@ const expiresAt = new Date(Date.now() + refreshTtlSeconds * 1000);
     const newAccessToken = generateAccessToken({
       userId: employee.id,
       badgeId: employee.badgeId,
-      role: employee.role,
+     role: employee.role as "admin" | "employee",
       name: employee.name,
     });
 
