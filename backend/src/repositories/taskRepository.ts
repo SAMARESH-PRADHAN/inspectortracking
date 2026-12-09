@@ -43,7 +43,7 @@ export const taskRepository = {
       .select()
       .from(tasks)
       .where(and(...conditions))
-      .orderBy(desc(tasks.scheduledDate), tasks.startTime);
+     .orderBy(sql`scheduled_date DESC`, sql`start_time`);
   },
 
   async findConflictingTask(
@@ -134,30 +134,74 @@ export const taskRepository = {
     return null;
   },
 
-  async create(record: NewTaskRecord): Promise<TaskRecord> {
-    const res = await db.insert(tasks).values(record).returning();
-    return res[0];
-  },
+ async create(record: NewTaskRecord): Promise<TaskRecord> {
+  await db.insert(tasks).values(record);
+  const res = await db.select().from(tasks).where(eq(tasks.id, record.id!));
+  return res[0];
+},
 
-  async update(id: string, patch: Partial<NewTaskRecord>): Promise<TaskRecord | null> {
-    const res = await db.update(tasks).set(patch).where(eq(tasks.id, id)).returning();
-    return res[0] || null;
-  },
+ async update(id: string, patch: Partial<NewTaskRecord>): Promise<TaskRecord | null> {
+  await db.update(tasks).set(patch).where(eq(tasks.id, id));
+  const res = await db.select().from(tasks).where(eq(tasks.id, id));
+  return res[0] || null;
+},
 
-  async delete(id: string): Promise<boolean> {
-    const res = await db.delete(tasks).where(eq(tasks.id, id)).returning();
-    return res.length > 0;
-  },
+async delete(id: string): Promise<boolean> {
+  const existing = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id));
+  if (!existing[0]) return false;
+  await db.delete(tasks).where(eq(tasks.id, id));
+  return true;
+},
 
   // Stages
   async findStagesByTaskId(taskId: string): Promise<TaskStageRecord[]> {
     return db.select().from(taskStages).where(eq(taskStages.taskId, taskId));
   },
 
-  async findStagesByTaskIds(taskIds: string[]): Promise<TaskStageRecord[]> {
-    if (taskIds.length === 0) return [];
-    return db.select().from(taskStages).where(inArray(taskStages.taskId, taskIds));
-  },
+// async findStagesByTaskIds(taskIds: string[]): Promise<TaskStageRecord[]> {
+//   if (taskIds.length === 0) return [];
+
+//   const chunkSize = 100;
+//   const all: TaskStageRecord[] = [];
+
+//   for (let i = 0; i < taskIds.length; i += chunkSize) {
+//     const chunk = taskIds.slice(i, i + chunkSize);
+//     const rows = await db
+//       .select()
+//       .from(taskStages)
+//       .where(inArray(taskStages.taskId, chunk));
+//     all.push(...rows);
+//   }
+
+//   return all;
+// },
+
+async findStagesByTaskIds(taskIds: string[]): Promise<TaskStageRecord[]> {
+  if (taskIds.length === 0) return [];
+
+  // Avoid Drizzle inArray bug that generates `task_stagestask_id`
+  // and avoid huge remote queries (Hostinger ECONNRESET)
+  const chunkSize = 50;
+  const all: TaskStageRecord[] = [];
+
+  for (let i = 0; i < taskIds.length; i += chunkSize) {
+    const chunk = taskIds.slice(i, i + chunkSize);
+
+    const rows = await db
+      .select()
+      .from(taskStages)
+      .where(
+        sql`task_id IN (${sql.join(
+          chunk.map((id) => sql`${id}`),
+          sql`, `
+        )})`
+      );
+
+    all.push(...rows);
+  }
+
+  return all;
+},
 
   async findStage(taskId: string, type: "check_in" | "check_out"): Promise<TaskStageRecord | null> {
     const res = await db
@@ -172,11 +216,11 @@ export const taskRepository = {
     return res[0] || null;
   },
 
-  async createStage(record: NewTaskStageRecord): Promise<TaskStageRecord> {
-    const res = await db.insert(taskStages).values(record).returning();
-    return res[0];
-  },
-
+async createStage(record: NewTaskStageRecord): Promise<TaskStageRecord> {
+  await db.insert(taskStages).values(record);
+  const res = await db.select().from(taskStages).where(eq(taskStages.id, record.id!));
+  return res[0];
+},
   async createStagePhoto(record: typeof stagePhotos.$inferInsert): Promise<void> {
     await db.insert(stagePhotos).values(record);
   },
@@ -191,7 +235,7 @@ export const taskRepository = {
       .select()
       .from(taskHistory)
       .where(eq(taskHistory.taskId, taskId))
-      .orderBy(desc(taskHistory.at));
+      .orderBy(sql`at DESC`);
   },
 
   // Rejected submissions
@@ -200,7 +244,7 @@ export const taskRepository = {
   },
 
   async findRejectedSubmissions(): Promise<(typeof rejectedSubmissions.$inferSelect)[]> {
-    return db.select().from(rejectedSubmissions).orderBy(desc(rejectedSubmissions.receivedAt));
+    return db.select().from(rejectedSubmissions).orderBy(sql`received_at DESC`);
   },
 
   async findRejectedSubmissionById(id: string): Promise<typeof rejectedSubmissions.$inferSelect | null> {

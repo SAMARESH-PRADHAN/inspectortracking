@@ -27,13 +27,13 @@
     "@aws-sdk/client-s3": "^3.1182.0",
     "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "@hono/node-server": "^2.1.6",
-    "@neondatabase/serverless": "^1.2.0",
     "@node-rs/argon2": "^2.2.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
     "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.26.4",
     "sharp": "^0.35.6",
     "zod": "^3.25.76"
   }
